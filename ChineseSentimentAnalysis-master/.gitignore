@@ -1,0 +1,7 @@
+**/*.pyc
+**/__pycache__
+.idea/
+
+data/input/models/
+data/output/
+src/scripts/

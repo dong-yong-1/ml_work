@@ -1,0 +1,349 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+      "title": "Sentiment Analysis Backend",
+      "version": "0.1.0",
+      "description": "中文情感分析后端（DL/ML）训练与预测接口"
+    },
+    "servers": [
+      { "url": "http://127.0.0.1:8080" }
+    ],
+    "paths": {
+      "/api/health": {
+        "get": {
+          "summary": "健康检查",
+          "responses": {
+            "200": {
+              "description": "OK",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "status": { "type": "string", "example": "ok" },
+                      "time": { "type": "integer", "example": 1700000000 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/api/train": {
+        "post": {
+          "summary": "启动训练（异步）",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TrainRequest" },
+                "example": {
+                  "framework": "dl",
+                  "algorithm": "bilstm",
+                  "seed": 42,
+                  "epochs": 2,
+                  "batch_size": 64,
+                  "max_len": 70,
+                  "lr": 0.002,
+                  "min_freq": 2,
+                  "max_size": 50000,
+                  "ngram_max": 1,
+                  "min_df": 2,
+                  "max_features": 80000,
+                  "grid": false,
+                  "train_path": "../data/input/training_set.txt",
+                  "val_path": "../data/input/validation_set.txt"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "返回任务ID",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": { "job_id": { "type": "string", "example": "b8b8e6d2-1c6a-4c8f-9a9d-1234567890ab" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/api/train/{job_id}/status": {
+        "get": {
+          "summary": "查询训练状态",
+          "parameters": [
+            { "name": "job_id", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "responses": {
+            "200": {
+              "description": "状态",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "status": { "type": "string", "example": "running" },
+                      "message": { "type": "string", "example": "" }
+                    }
+                  }
+                }
+              }
+            },
+            "404": { "description": "job not found" }
+          }
+        }
+      },
+      "/api/train/{job_id}/result": {
+        "get": {
+          "summary": "获取训练结果与产物路径",
+          "parameters": [
+            { "name": "job_id", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "responses": {
+            "200": {
+              "description": "结果",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/TrainResult" }
+                }
+              }
+            },
+            "404": { "description": "job not found or not finished" }
+          }
+        }
+      },
+      "/api/predict": {
+        "post": {
+          "summary": "情感预测（DL 或 ML）",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PredictRequest" },
+                "examples": {
+                  "dl": {
+                    "value": {
+                      "framework": "dl",
+                      "arch": "bilstm",
+                      "text": "这部电影真的很好看，演员演技在线",
+                      "model_path": "../data/output_pt/best_model_bilstm.pt"
+                    }
+                  },
+                  "ml": {
+                    "value": {
+                      "framework": "ml",
+                      "text": "剧情拖沓，节奏很差",
+                      "model_path": "../data/output_pt/ml_svm.joblib"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "预测结果",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "pred": { "type": "integer", "description": "0=正向, 1=负向" },
+                          "probs": { "type": "array", "items": { "type": "number" }, "example": [0.88, 0.12] }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "pred": { "type": "integer", "description": "0=正向, 1=负向" }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      ,
+      "/api/models": {
+        "get": {
+          "summary": "列出已训练模型",
+          "responses": {
+            "200": {
+              "description": "模型列表",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/ModelItem" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/api/metrics/{model_id}": {
+        "get": {
+          "summary": "获取某模型的训练历史或指标",
+          "parameters": [
+            { "name": "model_id", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "responses": {
+            "200": {
+              "description": "指标/历史",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "oneOf": [
+                      { "$ref": "#/components/schemas/DLMetrics" },
+                      { "$ref": "#/components/schemas/MLMetrics" }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": { "description": "model not found" }
+          }
+        }
+      }
+    },
+    "components": {
+      "schemas": {
+        "TrainRequest": {
+          "type": "object",
+          "properties": {
+            "framework": { "type": "string", "enum": ["dl", "ml"], "default": "dl" },
+            "algorithm": { "type": "string", "description": "dl: mlp|cnn|lstm|bilstm；ml: nb|dt|knn|svm", "default": "bilstm" },
+            "seed": { "type": "integer", "default": 42 },
+            "epochs": { "type": "integer", "default": 3 },
+            "batch_size": { "type": "integer", "default": 64 },
+            "max_len": { "type": "integer", "default": 70 },
+            "lr": { "type": "number", "format": "float", "default": 0.002 },
+            "min_freq": { "type": "integer", "default": 2 },
+            "max_size": { "type": "integer", "default": 50000 },
+            "ngram_max": { "type": "integer", "default": 1 },
+            "min_df": { "type": "integer", "default": 2 },
+            "max_features": { "type": "integer", "default": 80000 },
+            "grid": { "type": "boolean", "default": false },
+            "train_path": { "type": "string", "default": "../data/input/training_set.txt" },
+            "val_path": { "type": "string", "default": "../data/input/validation_set.txt" }
+          }
+        },
+        "PredictRequest": {
+          "type": "object",
+          "properties": {
+            "framework": { "type": "string", "enum": ["dl", "ml"], "default": "dl" },
+            "model_id": { "type": "string", "nullable": true },
+            "text": { "type": "string", "example": "这部电影真的很好看，演员演技在线" },
+            "arch": { "type": "string", "enum": ["mlp", "cnn", "lstm", "bilstm"], "default": "bilstm" },
+            "model_path": { "type": "string", "nullable": true }
+          },
+          "required": ["framework", "text"]
+        },
+        "TrainResult": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string", "example": "finished" },
+            "best_val_acc": { "type": "number", "example": 0.842 },
+            "history": {
+              "type": "object",
+              "properties": {
+                "train_loss": { "type": "array", "items": { "type": "number" } },
+                "val_loss": { "type": "array", "items": { "type": "number" } },
+                "val_acc": { "type": "array", "items": { "type": "number" } }
+              }
+            },
+            "model_meta": {
+              "type": "object",
+              "properties": {
+                "model_id": { "type": "string", "example": "bilstm_20250101_120000" },
+                "framework": { "type": "string", "example": "dl" },
+                "algorithm": { "type": "string", "example": "bilstm" },
+                "seed": { "type": "integer", "example": 42 }
+              }
+            },
+            "artifacts": {
+              "type": "object",
+              "properties": {
+                "history_json": { "type": "string", "example": "/files/output_pt/history_bilstm.json" },
+                "history_png": { "type": "string", "example": "/files/output_pt/history_bilstm.png" },
+                "model_path": { "type": "string", "example": "/files/output_pt/best_model_bilstm.pt" }
+              }
+            }
+          }
+        },
+        "ModelItem": {
+          "type": "object",
+          "properties": {
+            "model_id": { "type": "string", "example": "bilstm_1731300000" },
+            "framework": { "type": "string", "example": "dl" },
+            "algorithm": { "type": "string", "example": "bilstm" },
+            "created_at": { "type": "integer", "example": 1731300000 },
+            "artifacts": {
+              "type": "object",
+              "properties": {
+                "history_json": { "type": "string", "nullable": true },
+                "history_png": { "type": "string", "nullable": true },
+                "model_path": { "type": "string" },
+                "vectorizer_path": { "type": "string", "nullable": true },
+                "cm_png": { "type": "string", "nullable": true }
+              }
+            }
+          }
+        },
+        "DLMetrics": {
+          "type": "object",
+          "properties": {
+            "framework": { "type": "string", "example": "dl" },
+            "model_id": { "type": "string" },
+            "history": {
+              "type": "object",
+              "properties": {
+                "train_loss": { "type": "array", "items": { "type": "number" } },
+                "val_loss": { "type": "array", "items": { "type": "number" } },
+                "val_acc": { "type": "array", "items": { "type": "number" } }
+              }
+            },
+            "artifacts": {
+              "type": "object",
+              "properties": {
+                "history_json": { "type": "string" },
+                "history_png": { "type": "string" },
+                "model_path": { "type": "string" }
+              }
+            }
+          }
+        },
+        "MLMetrics": {
+          "type": "object",
+          "properties": {
+            "framework": { "type": "string", "example": "ml" },
+            "model_id": { "type": "string" },
+            "artifacts": {
+              "type": "object",
+              "properties": {
+                "model_path": { "type": "string" },
+                "vectorizer_path": { "type": "string" },
+                "cm_png": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
